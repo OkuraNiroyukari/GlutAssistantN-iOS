@@ -1,0 +1,334 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:glutassistantn/widget/icons.dart';
+import 'package:remixicon/remixicon.dart';
+
+import '../type/classroom.dart';
+import '/common/get.dart';
+import '/data.dart';
+import '/widget/bars.dart';
+import '/widget/lists.dart';
+import '../config.dart';
+
+class ClassroomQueryPage extends StatefulWidget {
+  final String title;
+
+  ClassroomQueryPage({Key? key, this.title = "空教室查询"}) : super(key: key);
+
+  @override
+  State<ClassroomQueryPage> createState() => _ClassroomQueryPageState();
+}
+
+class _ClassroomQueryPageState extends State<ClassroomQueryPage> {
+  String message = "查询选择的教学楼全部教室";
+  Color messageColor = Colors.grey;
+
+  @override
+  void initState() {
+    // TODO: implement initState
+    super.initState();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // TODO: implement build
+    return Scaffold(
+      backgroundColor: readPageBackgroundColor(),
+      body: CustomScrollView(
+        physics: AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+        slivers: [
+          TopNavigationBar(
+            "教室查询",
+            InkWell(
+              child: Icon(
+                Remix.close_line,
+                size: 24,
+                color: readTextColor(),
+              ),
+              onTap: () {
+                Navigator.of(context).pop();
+              },
+            ),
+            readBackgroundColor(),
+            readTextColor(),
+          ),
+          SliverToBoxAdapter(
+            child: Container(
+              margin: EdgeInsets.fromLTRB(16, 0, 16, 0),
+              child: Text(
+                message,
+                style: TextStyle(color: messageColor),
+              ),
+            ),
+          ),
+          _FormCard(),
+          ClassroomList(),
+        ],
+      ),
+    );
+  }
+}
+
+class _FormCard extends StatefulWidget {
+  @override
+  State<StatefulWidget> createState() {
+    // TODO: implement createState
+    return _FormCardState();
+  }
+}
+
+class _FormCardState extends State<_FormCard> {
+  Map<String, Map> query = {
+    "buildingCode": {"-1": "请选择"},
+    "weekOfSemester": {"-1": "请选择"},
+    "dayOfWeek": {"-1": "请选择"}
+  };
+  String buildingSelect = "-1";
+  String classroomSelect = "-1";
+  String whichWeekSelect = "-1";
+  String weekSelect = "-1";
+
+  @override
+  void initState() {
+    // TODO: implement initState
+    super.initState();
+    initWhichWeek();
+    initWeek();
+    getFreeClassrooms().then(process);
+  }
+
+  void initWeek() {
+    setState(() {
+      for (int i = 0; i < 7; i++) {
+        String value = (i + 1).toString();
+        query["dayOfWeek"]![value] = "周" + weekTextList[i];
+      }
+      weekSelect = DateTime.now().weekday.toString();
+      query["dayOfWeek"]!.remove("-1");
+    });
+    print('_FormCardState.initWeek: $weekSelect');
+    print('_FormCardState.initWeek: ${query["dayOfWeek"]}');
+  }
+
+  void initWhichWeek() {
+    setState(() {
+      for (int i = 1; i <= 20; i++) {
+        String value = i.toString();
+        query["weekOfSemester"]![value] = "第" + value + "周";
+      }
+      if (AppData.week > 20) {
+        whichWeekSelect = "20";
+      } else {
+        whichWeekSelect = AppData.week.toString();
+      }
+      query["weekOfSemester"]!.remove("-1");
+    });
+  }
+
+  List<DropdownMenuItem<String>> DropdownMenuItemList(String queryKey, [bool isBuilder = false]) {
+    List<DropdownMenuItem<String>> list = [];
+    query[queryKey]!.forEach((key, value) {
+      list.add(DropdownMenuItem(
+        child: Text(
+          value,
+          style: TextStyle(fontSize: 14, color: isBuilder ? readTextColor() : null),
+        ),
+        value: key,
+      ));
+    });
+    if (list == []) {
+      list.add(DropdownMenuItem(
+          child: Text(
+            "-",
+            style: isBuilder ? TextStyle(fontSize: 14, color: readTextColor()) : null,
+          ),
+          value: "请选择"));
+    }
+    return list;
+  }
+
+  void process(value) {
+    if (value is Map<String, Map>) {
+      setState(() {
+        value.forEach((key, value) {
+          query[key] = value;
+        });
+      });
+    } else if (value is List<Classroom>) {
+      setState(() {
+        classroomList = value;
+      });
+      eventBus.fire(ReloadClassroomListState());
+    } else if (value is bool) {
+      if (!value) {
+        ScaffoldMessenger.of(context).removeCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(CustomSnackBarWithAction(
+          false,
+          "需要验证",
+          context,
+          () {
+            ScaffoldMessenger.of(context).removeCurrentSnackBar();
+            getFreeClassrooms().then(process);
+            Navigator.pop(context);
+          },
+          duration: AppConfig.requestTimeoutSeconds,
+        ));
+      }
+    } else if (value is String) {
+      ScaffoldMessenger.of(context).removeCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(CustomSnackBar(0, value, 4));
+    }
+  }
+
+  void precheck() {
+    if (buildingSelect != "-1") {
+      ScaffoldMessenger.of(context).removeCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(CustomSnackBar(2, "查询中...", 10));
+      getFreeClassrooms(dayOfWeek: weekSelect, weekOfSemester: whichWeekSelect, building: buildingSelect).then(process);
+    } else {
+      ScaffoldMessenger.of(context).removeCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(CustomSnackBar(0, "请选择教学楼", 4));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverToBoxAdapter(
+      child: Container(
+        decoration: BoxDecoration(borderRadius: BorderRadius.all(Radius.circular(12.0)), gradient: readCardGradient2()),
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 16),
+        margin: EdgeInsets.fromLTRB(16, 16, 16, 16),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  "教学楼",
+                  style: TextStyle(fontSize: 16, color: readTextColor()),
+                ),
+                SizedBox(
+                  height: 40,
+                  child: DropdownButton(
+                    enableFeedback: true,
+                    icon: chevronRight(),
+                    iconSize: 18,
+                    underline: Container(),
+                    alignment: Alignment.centerRight,
+                    elevation: 0,
+                    hint: Text(
+                      query["buildingCode"]?[buildingSelect],
+                      style: TextStyle(fontSize: 14, color: readTextColor()),
+                    ),
+                    items: DropdownMenuItemList("buildingCode"),
+                    onTap: () {
+                      if (query["buildingCode"]!.length == 1) {
+                        getFreeClassrooms().then(process);
+                      }
+                    },
+                    onChanged: (value) {
+                      setState(() {
+                        if (value != "-1") query["buildingCode"]!.remove("-1");
+                        buildingSelect = value.toString();
+                      });
+                      // getEmptyClassroom(building: value.toString())
+                      //     .then(process);
+                    },
+                  ),
+                )
+              ],
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  "时    间",
+                  style: TextStyle(fontSize: 16, color: readTextColor()),
+                ),
+                SizedBox(
+                  height: 40,
+                  child: DropdownButton<String>(
+                    enableFeedback: true,
+                    value: whichWeekSelect,
+                    // style: TextStyle(fontSize: 14, color: Colors.black.withOpacity(0.6)),
+                    selectedItemBuilder: (context) {
+                      return DropdownMenuItemList("weekOfSemester", true);
+                    },
+                    icon: chevronRight(),
+                    iconSize: 18,
+                    underline: Container(),
+                    alignment: Alignment.centerRight,
+                    elevation: 0,
+                    hint: Text(query["weekOfSemester"]?[whichWeekSelect],
+                        style: TextStyle(fontSize: 14, color: readTextColor2())),
+                    items: DropdownMenuItemList("weekOfSemester"),
+                    onChanged: (value) {
+                      setState(() {
+                        whichWeekSelect = value!;
+                      });
+                    },
+                  ),
+                ),
+              ],
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  "星    期",
+                  style: TextStyle(fontSize: 16, color: readTextColor()),
+                ),
+                SizedBox(
+                  height: 40,
+                  child: DropdownButton<String>(
+                    value: weekSelect,
+                    enableFeedback: true,
+                    selectedItemBuilder: (context) {
+                      return DropdownMenuItemList("dayOfWeek", true);
+                    },
+                    icon: chevronRight(),
+                    iconSize: 18,
+                    underline: Container(),
+                    alignment: Alignment.centerRight,
+                    elevation: 0,
+                    // hint: Text(query["dayOfWeek"]?[weekSelect], style: TextStyle(fontSize: 14)),
+                    items: DropdownMenuItemList("dayOfWeek"),
+                    onChanged: (value) {
+                      setState(() {
+                        weekSelect = value!;
+                      });
+                    },
+                  ),
+                ),
+              ],
+            ),
+            ColumnGap(16),
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: Container(
+                margin: EdgeInsets.fromLTRB(0, 0, 0, 0),
+                child: TextButton(
+                  autofocus: true,
+                  style: ButtonStyle(
+                    //设置水波纹颜色
+                    overlayColor: WidgetStateProperty.all(Colors.yellow),
+                    backgroundColor: WidgetStateProperty.resolveWith((states) {
+                      return readColor();
+                    }),
+                    shape: WidgetStateProperty.all(RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                  ),
+                  child: Text(
+                    "即刻查询",
+                    style: TextStyle(fontWeight: FontWeight.w500, color: Colors.white, fontSize: 14),
+                  ),
+                  onPressed: precheck,
+                ),
+              ),
+            )
+          ],
+        ),
+      ),
+    );
+  }
+}

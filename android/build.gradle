@@ -1,0 +1,10 @@
+layout.buildDirectory.set(file("../build"))
+
+subprojects {
+    layout.buildDirectory.set(file("${rootProject.layout.buildDirectory.get()}/${project.name}"))
+    project.evaluationDependsOn(':app')
+}
+
+tasks.register("clean", Delete) {
+    delete getLayout().getBuildDirectory()
+}
